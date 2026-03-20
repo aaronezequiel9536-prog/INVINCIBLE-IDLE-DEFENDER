@@ -1,0 +1,275 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Invincible: Idle Defender</title>
+
+<style>
+body {
+  margin:0;
+  background:#0b0b0b;
+  color:white;
+  font-family: Impact, sans-serif;
+  text-align:center;
+}
+
+/* SCREENS */
+.screen { display:none; }
+.active { display:block; }
+
+/* TITLE */
+.title {
+  font-size:40px;
+  margin-top:40px;
+  color:#ffcc00;
+  text-shadow:3px 3px black;
+}
+
+/* PANELS */
+.panel {
+  border:4px solid black;
+  background:#1c1c1c;
+  margin:10px;
+  padding:10px;
+  box-shadow:6px 6px 0 #ff3c3c;
+}
+
+/* BUTTONS */
+button {
+  background:#ffcc00;
+  border:3px solid black;
+  padding:12px;
+  margin:8px;
+  font-weight:bold;
+  width:200px;
+}
+
+/* BARS */
+.bar {
+  height:20px;
+  background:#333;
+  border:2px solid black;
+}
+.fill {
+  height:100%;
+  background:#00ff9f;
+}
+
+/* SPEECH */
+.bubble {
+  background:white;
+  color:black;
+  padding:10px;
+  border-radius:20px;
+  display:inline-block;
+  margin:10px;
+}
+
+@media(max-width:600px){
+  button { width:90%; }
+}
+</style>
+</head>
+
+<body>
+
+<!-- TITLE SCREEN -->
+<div id="menu" class="screen active">
+  <div class="title">🩸 INVINCIBLE<br>IDLE DEFENDER</div>
+
+  <button onclick="startGame()">▶️ Start</button><br>
+  <button onclick="loadGame()">📂 Continue</button><br>
+  <button onclick="resetGame()">🗑 Reset</button>
+</div>
+
+<!-- GAME SCREEN -->
+<div id="game" class="screen">
+
+  <div class="bubble" id="story">"Earth needs you."</div>
+
+  <div class="panel">
+    <p>Power: <span id="power">0</span></p>
+    <button onclick="train()">Train</button>
+    <button onclick="pauseGame()">⏸ Pause</button>
+  </div>
+
+  <div class="panel">
+    <h3>🩸 Enemy</h3>
+    <p id="enemyName"></p>
+    <div class="bar"><div id="hpBar" class="fill"></div></div>
+    <p>HP: <span id="hp"></span></p>
+  </div>
+
+  <div class="panel">
+    <h3>🧬 Abilities</h3>
+    <button onclick="useAbility('eve')">Shield</button>
+    <button onclick="useAbility('omni')">Rage</button>
+    <p id="abilityStatus"></p>
+  </div>
+
+  <div class="panel">
+    <h3>🧠 Skills</h3>
+    <button onclick="buySkill('dps')">+DPS</button>
+    <button onclick="buySkill('power')">+Power</button>
+  </div>
+
+  <div class="panel">
+    <h3>🪐 Planet</h3>
+    <p id="planet"></p>
+    <button onclick="nextPlanet()">Travel</button>
+  </div>
+
+  <div class="panel">
+    <button onclick="saveGame()">💾 Save</button>
+    <button onclick="goMenu()">🏠 Menu</button>
+  </div>
+
+</div>
+
+<script>
+let game = {};
+let running = false;
+
+/* PLANETS */
+let planets = [
+  {name:"Earth", enemy:"Flaxan", text:"\"They're attacking!\""},
+  {name:"Mars", enemy:"Martian Beast", text:"\"Stay alert...\""},
+  {name:"Viltrum", enemy:"Viltrumite", text:"\"You are weak.\""}
+];
+
+/* NEW GAME */
+function newGame(){
+  return {
+    power:0,
+    planet:0,
+    skills:{dps:1,power:1},
+    buffs:{shield:0,rage:0},
+    enemyHP:100,
+    maxHP:100,
+    lastTick: Date.now()
+  };
+}
+
+/* SCREEN CONTROL */
+function show(id){
+  document.querySelectorAll(".screen").forEach(s=>s.classList.remove("active"));
+  document.getElementById(id).classList.add("active");
+}
+
+/* MENU ACTIONS */
+function startGame(){
+  game = newGame();
+  running = true;
+  show("game");
+}
+
+function loadGame(){
+  let save = localStorage.getItem("invFinal");
+  if(save){
+    game = JSON.parse(save);
+    applyOffline();
+    running = true;
+    show("game");
+  }
+}
+
+function resetGame(){
+  localStorage.removeItem("invFinal");
+  alert("Save deleted");
+}
+
+function goMenu(){
+  running = false;
+  show("menu");
+}
+
+/* GAMEPLAY */
+function train(){
+  game.power += game.skills.power;
+}
+
+function getDPS(){
+  let dmg = game.skills.dps * 2;
+  if(game.buffs.rage>0) dmg*=2;
+  return dmg;
+}
+
+function useAbility(type){
+  if(type==="eve"){
+    game.buffs.shield = 5;
+    abilityStatus.innerText="Shield!";
+  }
+  if(type==="omni"){
+    game.buffs.rage = 5;
+    abilityStatus.innerText="RAGE!";
+  }
+}
+
+function buySkill(type){
+  let cost = 100;
+  if(game.power>=cost){
+    game.power-=cost;
+    game.skills[type]++;
+  }
+}
+
+function nextPlanet(){
+  game.planet++;
+  game.enemyHP=100;
+  game.maxHP=100;
+}
+
+/* LOOP */
+function loop(){
+  if(!running) return;
+
+  if(game.buffs.shield>0){
+    game.buffs.shield--;
+  } else {
+    game.enemyHP -= getDPS();
+  }
+
+  if(game.buffs.rage>0) game.buffs.rage--;
+
+  if(game.enemyHP<=0){
+    game.power+=20;
+    game.maxHP*=1.3;
+    game.enemyHP=game.maxHP;
+  }
+
+  updateUI();
+}
+
+/* OFFLINE */
+function applyOffline(){
+  let now = Date.now();
+  let seconds = Math.floor((now-game.lastTick)/1000);
+  game.power += seconds * (game.skills.dps*2);
+}
+
+/* UI */
+function updateUI(){
+  let p = planets[game.planet] || {name:"???"};
+
+  power.innerText = Math.floor(game.power);
+  planet.innerText = p.name;
+  enemyName.innerText = p.enemy;
+  story.innerText = p.text;
+
+  hp.innerText = Math.floor(game.enemyHP);
+  hpBar.style.width = (game.enemyHP/game.maxHP*100)+"%";
+}
+
+/* SAVE */
+function saveGame(){
+  game.lastTick = Date.now();
+  localStorage.setItem("invFinal", JSON.stringify(game));
+}
+
+/* AUTO SAVE */
+setInterval(saveGame,5000);
+setInterval(loop,1000);
+</script>
+
+</body>
+</html>
